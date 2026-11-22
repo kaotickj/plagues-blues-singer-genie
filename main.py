@@ -2,9 +2,11 @@
 import sys
 import os
 import hashlib
+import threading
+import time
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, pyqtSignal
+from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QMainWindow, QMessageBox, QPushButton, QSpinBox,
@@ -18,7 +20,8 @@ from model_manager import (ManagedRuntime, app_models_dir, known_executables, kn
                            pull_model, verify_model)
 from curation import ROLES, run_curation
 from suno import SunoPackage, export_suno
-from music_engine import FORMATS, MusicConfig, generate_song, verify_ace, check_tool
+from music_engine import FORMATS, MusicConfig, generate_song, verify_audio_engine, audio_preflight, check_tool
+from audio_checks import caption_timing, render_summary
 from genre_presets import make_variation, variation_prompt, canonical_genre, is_metal
 
 
@@ -643,10 +646,25 @@ class MainWindow(QMainWindow):
         self.busy(lambda: import_local_gguf(url,exe,src,name),
                   lambda info: (self.log_manager("Imported "+str(info)),self.refresh_models()),log=self.log_manager)
 
+    def audio_scroll_panel(self, widget):
+        scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(widget)
+        return scroll
+
+    def start_audio_elapsed(self, label):
+        self.audio_started=time.monotonic();self.audio_activity_label=label
+        self.audio_elapsed_timer.start();self.update_audio_elapsed()
+
+    def update_audio_elapsed(self):
+        seconds=int(time.monotonic()-self.audio_started)
+        self.statusBar().showMessage(f'{self.audio_activity_label} — elapsed {seconds//60:02d}:{seconds%60:02d}')
+
     def init_audio(self):
         tab,layout=self.panel()
-        layout.addWidget(QLabel("Produce an approved Suno-ready song using ACE-Step 1.5. Use the Goodneighbor Linux server via a private SSH tunnel, or local Vulkan CLI binaries."))
+        layout.addWidget(QLabel("Generate a song from the Lyrics and Style tabs using the selected local audio engine."))
         form=QFormLayout()
+        self.audio_engine=QComboBox(); self.audio_engine.addItems(["ACE-Step 1.5","MiniMax Music 3 (local)"])
+        self.audio_engine_note=QLabel(); self.audio_engine_note.setWordWrap(True)
+        layout.addWidget(self.audio_engine_note)
         self.ace_mode=QComboBox(); self.ace_mode.addItems(["server","cli"])
         self.ace_url=QLineEdit("http://127.0.0.1:8080")
         self.ace_lm=QLineEdit("/opt/gnb-song-audio/ace-lm")
@@ -654,6 +672,8 @@ class MainWindow(QMainWindow):
         self.ace_models=QLineEdit("/var/lib/gnb-song-audio/models")
         self.ace_device=QLineEdit("Vulkan0")
         self.audio_bpm=QSpinBox(); self.audio_bpm.setRange(45,260); self.audio_bpm.setValue(72)
+        self.audio_meter=QComboBox(); self.audio_meter.addItems(["Auto from Style","2","3","4","6"])
+        self.audio_meter.setToolTip("ACE stores only a numerator, not a denominator. Auto lets its language model resolve a supported value. Keep shuffle/12/8 detail in Style; exact adherence is not guaranteed.")
         self.audio_seconds=QSpinBox(); self.audio_seconds.setRange(30,600); self.audio_seconds.setValue(210)
         self.audio_key=QComboBox(); self.audio_key.addItems(["E","A","G","C","D","F","B"])
         self.audio_scale=QComboBox(); self.audio_scale.addItems(["major","minor"])
@@ -662,55 +682,153 @@ class MainWindow(QMainWindow):
         self.audio_folder=QLineEdit(str(paths()/"rendered-songs"))
         self.ffmpeg_path=QLineEdit("ffmpeg")
         self.ffprobe_path=QLineEdit("ffprobe")
-        for title,w in (("Backend",self.ace_mode),("ACE API (local SSH tunnel)",self.ace_url),
+        for title,w in (("Audio engine",self.audio_engine),("ACE backend",self.ace_mode),("ACE API (local SSH tunnel)",self.ace_url),
                        ("ACE language binary",self.ace_lm),("ACE synthesis binary",self.ace_synth),
                        ("ACE model directory",self.ace_models),("GPU device",self.ace_device),
-                       ("BPM",self.audio_bpm),("Duration seconds",self.audio_seconds),
+                       ("BPM (numeric request)",self.audio_bpm),("Meter numerator",self.audio_meter),("Requested duration seconds",self.audio_seconds),
                        ("Key",self.audio_key),("Scale",self.audio_scale),("Export format",self.audio_format),
                        ("Output directory",self.audio_folder),("FFmpeg",self.ffmpeg_path),
                        ("FFprobe",self.ffprobe_path)):
             form.addRow(title,w)
         layout.addLayout(form)
+        self.audio_form=form
         buttons=QHBoxLayout()
+        self.style_timing_button=self.button("Use timing from Style", self.use_style_timing)
+        buttons.addWidget(self.style_timing_button)
         buttons.addWidget(self.button("Browse output directory", self.browse_audio_folder))
-        buttons.addWidget(self.button("Verify ACE-Step + FFmpeg", self.verify_audio))
-        buttons.addWidget(self.button("Generate full song", self.render_audio))
+        buttons.addWidget(self.button("Verify selected engine + FFmpeg", self.verify_audio))
+        self.audio_generate = self.button("Generate music + vocals", self.render_audio)
+        buttons.addWidget(self.audio_generate)
+        self.audio_cancel = self.button("Cancel render", self.cancel_audio)
+        self.audio_cancel.setEnabled(False); buttons.addWidget(self.audio_cancel)
+        buttons.addWidget(self.button("Save audio settings", self.save_audio_settings))
         layout.addLayout(buttons)
         self.audio_log=QTextEdit(); self.audio_log.setReadOnly(True); self.audio_log.setMaximumHeight(145)
         layout.addWidget(self.audio_log)
-        self.tabs.addTab(tab,"Music Production")
+        self.tabs.addTab(self.audio_scroll_panel(tab),"Music Production")
+        self.audio_cancel_event = threading.Event()
+        self.audio_elapsed_timer=QTimer(self); self.audio_elapsed_timer.setInterval(500)
+        self.audio_elapsed_timer.timeout.connect(self.update_audio_elapsed)
+        self.audio_fields = {
+            'engine': self.audio_engine, 'mode': self.ace_mode, 'server_url': self.ace_url, 'lm_executable': self.ace_lm,
+            'synth_executable': self.ace_synth, 'model_dir': self.ace_models, 'device': self.ace_device,
+            'bpm': self.audio_bpm, 'timesignature':self.audio_meter, 'seconds': self.audio_seconds, 'key': self.audio_key,
+            'scale': self.audio_scale, 'output_format': self.audio_format,
+            'output_directory': self.audio_folder, 'ffmpeg': self.ffmpeg_path, 'ffprobe': self.ffprobe_path}
+        defaults = {'mode':'cli', 'lm_executable':str(Path.home()/'.local/share/plagues-music-studio-app/audio-runtime/de858d8/ace-lm'),
+            'synth_executable':str(Path.home()/'.local/share/plagues-music-studio-app/audio-runtime/de858d8/ace-synth'),
+            'model_dir':'/srv/ai/models/music/ace-step-1.5', 'seconds':30}
+        for key,value in {**defaults, **self.settings.get('audio',{})}.items():
+            field=self.audio_fields.get(key)
+            if isinstance(field,QSpinBox): field.setValue(int(value))
+            elif isinstance(field,QComboBox): field.setCurrentText(str(value))
+            elif isinstance(field,QLineEdit): field.setText(str(value))
+
+        self.audio_engine.currentIndexChanged.connect(self.update_audio_engine)
+        self.update_audio_engine()
+
+    def update_audio_engine(self):
+        minimax=self.audio_engine.currentIndex()==1
+        for field in (self.ace_mode,self.ace_url,self.ace_lm,self.ace_synth,self.ace_models,self.ace_device,
+                      self.audio_bpm,self.audio_meter,self.audio_key,self.audio_scale,self.style_timing_button):
+            field.setEnabled(not minimax)
+        self.audio_form.labelForField(self.audio_seconds).setText('Maximum duration seconds (30–360)' if minimax else 'Requested duration seconds')
+        self.audio_engine_note.setText(
+            'MiniMax Music 3: local ROCm full-song generation from Lyrics and Style, including section tags and arrangement. Duration is a maximum, not a guarantee: output can be much shorter. Put tempo, meter, key and exclusions in Style. Separate Exclude Styles, reference audio/stems and ACE controls are not supported. No automatic downloads.'
+            if minimax else 'ACE-Step remains the default. Uses its numeric timing and local Vulkan settings.')
+
+    def save_audio_settings(self):
+        self.settings['audio'] = {**self.settings.get('audio',{}), **{key: field.value() if isinstance(field,QSpinBox)
+            else field.currentText() if isinstance(field,QComboBox) else field.text()
+            for key,field in self.audio_fields.items()}}
+        save_settings(self.settings)
+        self.statusBar().showMessage('Audio settings saved')
 
     def browse_audio_folder(self):
         folder=QFileDialog.getExistingDirectory(self,"Choose music output directory",self.audio_folder.text())
         if folder: self.audio_folder.setText(folder)
 
     def music_config(self):
-        return MusicConfig(mode=self.ace_mode.currentText(),server_url=self.ace_url.text().strip(),
+        return MusicConfig(auto_filename=self.suno_package is None,engine='minimax' if self.audio_engine.currentIndex()==1 else 'ace',mode=self.ace_mode.currentText(),server_url=self.ace_url.text().strip(),
             lm_executable=self.ace_lm.text().strip(),synth_executable=self.ace_synth.text().strip(),
             model_dir=self.ace_models.text().strip(),device=self.ace_device.text().strip(),
-            bpm=self.audio_bpm.value(),seconds=self.audio_seconds.value(),key=self.audio_key.currentText(),scale=self.audio_scale.currentText(),
+            bpm=self.audio_bpm.value(),timesignature=self.audio_meter.currentText() if self.audio_meter.currentText().isdigit() else "",seconds=self.audio_seconds.value(),key=self.audio_key.currentText(),scale=self.audio_scale.currentText(),
             output_format=self.audio_format.currentText(),ffmpeg=self.ffmpeg_path.text().strip(),
             ffprobe=self.ffprobe_path.text().strip())
 
+    def use_style_timing(self):
+        if self.workers:return
+        timing=caption_timing(self.style_output.toPlainText())
+        if len(timing['bpms'])==1 and 45<=timing['bpms'][0]<=260:self.audio_bpm.setValue(timing['bpms'][0])
+        else:
+            self.audio_log.append('Style has no single supported BPM value. Numeric BPM unchanged.');return
+        if len(timing['meters'])==1 and timing['meters'][0][0] in ('2','3','4','6'):
+            self.audio_meter.setCurrentText(timing['meters'][0][0])
+        else:self.audio_meter.setCurrentText('Auto from Style')
+        self.audio_log.append('Timing controls updated from Style. Caption unchanged; compound meter detail remains in the caption. Save audio settings to persist.')
+
+    def audio_preflight_choice(self, warnings):
+        dialog=QMessageBox(self);dialog.setWindowTitle('Review audio duration and timing')
+        dialog.setText('\n\n'.join(warnings))
+        adjust=dialog.addButton('Adjust duration / timing',QMessageBox.ButtonRole.ActionRole)
+        proceed=dialog.addButton('Proceed unchanged',QMessageBox.ButtonRole.AcceptRole)
+        dialog.addButton(QMessageBox.StandardButton.Cancel);dialog.setDefaultButton(adjust);dialog.exec()
+        return 'adjust' if dialog.clickedButton() is adjust else ('proceed' if dialog.clickedButton() is proceed else 'cancel')
+
     def verify_audio(self):
         conf=self.music_config()
-        self.busy(lambda: (verify_ace(conf),check_tool(conf.ffmpeg),check_tool(conf.ffprobe)),
+        self.busy(lambda: (verify_audio_engine(conf),check_tool(conf.ffmpeg),check_tool(conf.ffprobe)),
                   lambda result: self.audio_log.append('Verified: '+str(result)))
 
+    def cancel_audio(self):
+        self.audio_cancel_event.set();self.audio_cancel.setEnabled(False)
+        self.audio_log.append('Cancel requested; stopping this app’s current render before releasing its lock.')
+        self.statusBar().showMessage('Canceling this audio render...')
+
     def render_audio(self):
-        if self.task_pick.currentText() != "Song lyrics" or not self.song_approved:
-            QMessageBox.warning(self,"Curation required","Select Song lyrics and pass the independent lyric audit first.")
+        if self.workers:return
+        lyrics=self.lyrics_output.toPlainText().strip()
+        style=self.style_output.toPlainText().strip()
+        if not lyrics or not style:
+            QMessageBox.warning(self,"Lyrics and style required","Fill in the Lyrics and Style tabs before generating music and vocals.")
             return
-        pkg = self.current_suno()
-        if hashlib.sha256(export_suno(pkg).encode("utf-8")).hexdigest() != self.reviewed_song_digest:
-            QMessageBox.warning(self, "Review required", "The Suno lyrics or style fields have changed since the approved audit. Generate and audit a new version before audio production.")
+        pkg=SunoPackage(title=self.suno_package.title if self.suno_package else 'Studio song',
+            lyrics=lyrics,style=style,exclude_styles=self.exclude_output.toPlainText())
+        if not self.song_approved or hashlib.sha256(export_suno(pkg).encode('utf-8')).hexdigest()!=self.reviewed_song_digest:
+            if QMessageBox.question(self,'Review lyrics and style','These fields have not passed the model audit. Have you reviewed them and want to render this version?')!=QMessageBox.StandardButton.Yes:
+                return
+        conf=self.music_config(); folder=self.audio_folder.text().strip()
+        if conf.engine=='ace' and conf.mode!='cli':
+            QMessageBox.warning(self,'Use CLI backend','The recovered runtime uses CLI mode. The server protocol is not qualified for this release.')
             return
-        conf = self.music_config()
-        folder = self.audio_folder.text().strip()
-        self.audio_log.append('Starting ACE-Step job using approved lyrics and genre-specific style. Music and vocals are generated together.')
-        self.busy(lambda: generate_song(pkg,conf,folder), lambda result: self.audio_log.append('Finished: '+str(result)))
+        checks=audio_preflight(pkg,conf)
+        if checks['warnings']:
+            choice=self.audio_preflight_choice(checks['warnings'])
+            if choice!='proceed':
+                if choice=='adjust':
+                    self.tabs.setCurrentIndex(self.tabs.count()-1);self.audio_seconds.setFocus()
+                    self.audio_log.append('Render not started. Adjust duration/timing, or edit the lyrics/Style, then generate again.')
+                return
+            self.audio_log.append('Preflight warnings acknowledged; lyrics and controls sent unchanged: '+' | '.join(checks['warnings']))
+        self.audio_cancel_event.clear()
+        self.audio_generate.setEnabled(False); self.audio_cancel.setEnabled(True)
+        self.audio_log.append('Rendering music and vocals. Maximum work time: 15 minutes. Cancel stops this app’s render only.')
+        worker=Work(lambda: generate_song(pkg,conf,folder,worker.signals.progress.emit,self.audio_cancel_event.is_set))
+        def finish(message):
+            self.audio_log.append(message)
+            self.audio_generate.setEnabled(True); self.audio_cancel.setEnabled(False)
+            self.workers.remove(worker)
+            self.audio_elapsed_timer.stop()
+            self.statusBar().showMessage('Canceled: audio render stopped.' if self.audio_cancel_event.is_set() else message)
+        worker.signals.progress.connect(self.audio_log.append)
+        worker.signals.done.connect(lambda result: finish(render_summary(result)))
+        worker.signals.error.connect(lambda error: finish('Render stopped: '+error))
+        self.workers.append(worker); self.start_audio_elapsed('MiniMax Music 3 / ROCm' if conf.engine=='minimax' else 'ACE-Step / '+conf.device); self.pool.start(worker)
 
     def closeEvent(self, event):
+        if self.workers:
+            self.statusBar().showMessage('Wait for the active operation or cancel the audio render before closing.')
+            event.ignore();return
         self.managed_runtime.stop()
         self.name_bank.close()
         super().closeEvent(event)

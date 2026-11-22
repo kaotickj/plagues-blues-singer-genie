@@ -22,6 +22,10 @@ For **Swamp Blues**, a recognizable *jaw harp* remains in the chosen instrumenta
 - **Music Production:** when separately installed, connect to ACE-Step via a local/private server API or to the Goodneighbor Blues `ace-lm`/`ace-synth` Vulkan CLI; export generated music and vocals to MP3, WAV, FLAC, OGG or M4A with separately installed FFmpeg and FFprobe. A successful model connection and render are required; merely discovering model weights does not confirm a working engine.
 - **Model Manager:** locate executables, standard and Goodneighbor Blues model directories, read installed Ollama manifests without starting an engine, browse for additional model stores, connect to an already running Ollama service (including Docker or SSH tunnels), or install a checksum-verified user-owned Ollama runtime. The app now lets you choose an existing writable model store for the private Ollama process, shows pull/download progress and errors, and supports importing local GGUF models. Non-Ollama GGUF and ACE-Step files are not automatically available as Ollama text models.
 
+## Optional local MiniMax audio
+
+Music Production now offers MiniMax Music 3 alongside the default ACE-Step engine. It reuses a separately provisioned local ComfyUI/ROCm profile, preserves exact lyrics/style, supports cancellation and safe exports, and reports early-ending output honestly. See [setup, limits and validation](docs/local-minimax-audio.md). No model or runtime payload is bundled.
+
 ## Install from source
 
 Python 3.12 or later is recommended. On Debian:
