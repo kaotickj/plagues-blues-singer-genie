@@ -125,3 +125,14 @@ drafting, editing and auditing stages. Exact matching titles or refrains fail th
 quality gate and trigger bounded revision. Keep the same artist selected while building
 an album to use that history. The genre presets are boundaries, not repeated templates;
 a human must still review musical quality and originality.
+
+
+## 0.3.8 development integration
+
+The development branch includes updated songwriting
+contracts, operation feedback, optional MiniMax warm-worker
+reuse and experimental instrumental metal stingers.
+The existing Model Manager and album-originality checks
+remain supported. See docs/local-minimax-audio.md.
+
+This is development source, not a released installer.

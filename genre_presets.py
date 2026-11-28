@@ -277,15 +277,21 @@ def make_variation(name: str, recent: tuple[dict, ...] | list[dict] = (), seed: 
     return winner
 
 
-def variation_prompt(v: dict) -> str:
+def variation_prompt(v: dict, explicit_brief: str = '') -> str:
+    story = (
+        "AUTHORITATIVE USER STORY: " + explicit_brief.strip()
+        + "\nRandom story, point-of-view and detail suggestions are omitted.\n"
+        if explicit_brief.strip() else
+        f"Specific narrative premise: {v['theme']}. Narrative voice: {v['pov']}. "
+        f"Emotional arc: {v.get('emotional_arc', 'make a meaningful emotional turn')}. "
+        f"Concrete detail (only if natural): {v['detail']}.\n"
+    )
     return (f"Genre: {v['genre']} ({v['family']}). Musical identity: {v['identity']}. "
             f"Genre conventions: {v['conventions']}\n"
             f"Distinct SONG FORM: {v.get('song_form', 'genre-appropriate and variable')}; "
             f"HOOK MECHANIC: {v.get('hook_device', 'invent a credible new hook')}; "
             f"HARMONIC PALETTE: {v.get('harmony', 'musically grounded changes')}.\n"
-            f"Specific narrative premise: {v['theme']}. Narrative voice: {v['pov']}. "
-            f"Emotional arc: {v.get('emotional_arc', 'make a meaningful emotional turn')}. "
-            f"Concrete detail (only if natural): {v['detail']}.\n"
+            f"{story}"
             f"Tempo: around {v['bpm']} BPM; groove: {v['groove']}; instruments: {v['instruments']}; "
             f"vocal delivery: {v['vocal']}; arrangement: {v['arrangement']}; "
             f"production character: {v['production']}.\n"

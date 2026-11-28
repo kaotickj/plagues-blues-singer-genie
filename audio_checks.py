@@ -33,6 +33,14 @@ def duration_report(requested,actual):
                 meaning='Measured length only; does not verify that all lyrics or sections were performed.')
 
 def render_summary(result):
+    stinger=result.get('stinger')
+    if stinger:
+        target=stinger['target_seconds']
+        goal=f"up to {stinger['maximum_seconds']}s" if target==stinger['maximum_seconds'] else f"about {target}s"
+        requested = stinger.get('requested_format')
+        fmt = result.get('format')
+        fallback = f" Saved as {fmt.upper()} because {requested.upper()} encoding exceeded the cap." if requested and fmt and requested != fmt else ''
+        return f"Stinger saved: {result['duration_seconds']:.2f}s (goal {goal}).{fallback} {result['path']}"
     duration=result.get('duration_check')
     if not duration:return 'Audio saved: '+str(result.get('path','(see audio log)'))
     prefix='Partial audio saved — duration shortfall' if duration['warning'] else 'Audio saved'

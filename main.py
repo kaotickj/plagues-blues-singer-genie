@@ -6,11 +6,12 @@ import threading
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication, QComboBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QMainWindow, QMessageBox, QPushButton, QSpinBox,
-    QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget, QFileDialog, QCheckBox, QScrollArea, QListWidgetItem,
+    QProgressBar, QSizePolicy, QScrollArea, QSplitter, QTabWidget, QTextEdit, QVBoxLayout, QWidget, QFileDialog, QCheckBox, QListWidgetItem,
 )
 
 from blues_core import STYLES, Library, Ollama, load_settings, save_settings, paths
@@ -18,11 +19,13 @@ from name_engine import NameBank, GENDERS, KINDS
 from model_manager import (ManagedRuntime, app_models_dir, known_executables, known_model_stores, offline_model_tags, check_ollama_api,
                            executable_version, install_managed_runtime, import_local_gguf,
                            pull_model, verify_model)
-from curation import ROLES, run_curation
+from curation import ROLES, run_curation, OUTPUT_CONTRACTS, extract_json
 from suno import SunoPackage, export_suno
-from music_engine import FORMATS, MusicConfig, generate_song, verify_audio_engine, audio_preflight, check_tool
-from audio_checks import caption_timing, render_summary
+from audio_checks import preflight, caption_timing, render_summary
+from music_engine import (FORMATS, STINGER_STYLES, STINGER_TARGETS, MusicConfig, generate_song,
+                          generate_metal_stinger, verify_audio_engine, audio_preflight, check_tool)
 from genre_presets import make_variation, variation_prompt, canonical_genre, is_metal
+from minimax_session import MiniMaxSession
 
 
 
@@ -60,10 +63,26 @@ class MainWindow(QMainWindow):
         self.settings = load_settings()
         self.pool = QThreadPool.globalInstance()
         self.workers = []
-        self.setWindowTitle("Plague's Music Studio · v0.3.2")
+        self.setWindowTitle("Plague's Music Studio · v0.3.8")
         self.resize(1150, 770)
         self.tabs = QTabWidget()
-        self.setCentralWidget(self.tabs)
+        self.activities = {}
+        self.minimax_session = MiniMaxSession()
+        self.last_text_device = "not yet observed"
+        outer=QWidget(); outer_layout=QVBoxLayout(outer)
+        outer_layout.setContentsMargins(0,0,0,0); outer_layout.setSpacing(0)
+        bar=QWidget(); row=QHBoxLayout(bar); row.setContentsMargins(12,4,12,4)
+        self.activity_label=QLabel('Ready'); self.activity_label.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Preferred)
+        self.activity_label.setAccessibleName('Current process')
+        self.activity_elapsed=QLabel(''); self.activity_elapsed.setMinimumWidth(90)
+        self.activity_progress=QProgressBar(); self.activity_progress.setRange(0,0)
+        self.activity_progress.setTextVisible(False); self.activity_progress.setFixedWidth(80); self.activity_progress.hide()
+        self.activity_cancel=self.button('Cancel',self.cancel_active); self.activity_cancel.setEnabled(False)
+        row.addWidget(self.activity_label,1); row.addWidget(self.activity_elapsed)
+        row.addWidget(self.activity_progress); row.addWidget(self.activity_cancel)
+        outer_layout.addWidget(bar); outer_layout.addWidget(self.tabs,1); self.setCentralWidget(outer)
+        self.activity_timer=QTimer(self); self.activity_timer.setInterval(250)
+        self.activity_timer.timeout.connect(self.update_activity)
         self.init_names()
         self.init_studio()
         self.init_library()
@@ -72,12 +91,27 @@ class MainWindow(QMainWindow):
         self.init_model_manager()
         self.init_audio()
         self.refresh_artists()
+        self.model_summary = QLabel()
+        self.model_summary.setWordWrap(True)
+        self.centralWidget().setToolTip("Songwriting, library, and secondary tools")
+        self.tabs.widget(1).layout().insertWidget(1, self.model_summary)
+        def model_summary(*_):
+            self.model_summary.setText("Draft model: " + (self.role_models['draft'].currentText() or "not selected") + "  ·  Last text device: " + self.last_text_device)
+        self.role_models['draft'].currentTextChanged.connect(model_summary)
+        model_summary()
+        self.tabs.setCurrentIndex(1)
         self.statusBar().showMessage("Offline name generation is ready. Connect Ollama in Settings for AI.")
+
+    def scroll_panel(self, widget):
+        scroll = QScrollArea(); scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        scroll.setWidget(widget)
+        return scroll
 
     def panel(self):
         outer = QWidget()
         layout = QVBoxLayout(outer)
-        layout.setSpacing(12)
+        layout.setSpacing(8)
         layout.setContentsMargins(20, 20, 20, 20)
         return outer, layout
 
@@ -107,60 +141,95 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.name_list, 1)
         layout.addWidget(QLabel("Database permutations, no AI required. Edit prefixes, surnames, nicknames, bands and name patterns in Word Bank."))
         layout.addWidget(QLabel("Names are suggestions: check stage names and trademarks before publishing."))
-        self.tabs.addTab(tab, "Stage Name Lab")
+        self.tabs.addTab(self.scroll_panel(tab), "Stage Name Lab")
 
     def init_studio(self):
         tab, layout = self.panel()
+        title = QLabel("Songwriting studio")
+        title.setObjectName("heading")
+        layout.addWidget(title)
+        split = QSplitter(Qt.Orientation.Horizontal)
+        left = QWidget(); setup = QVBoxLayout(left)
+        setup.setContentsMargins(0, 0, 12, 0)
         form = QFormLayout()
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.artist_pick = QComboBox()
         self.task_pick = QComboBox(); self.task_pick.addItems([
-            "Artist biography", "Artist style guide", "Album concept", "Three album concepts",
-            "Song lyrics", "Suno style prompt", "Website promo",
-        ])
+            "Song lyrics", "Artist biography", "Artist style guide", "Album concept",
+            "Three album concepts", "Suno style prompt", "Website promo"])
         self.studio_style = QComboBox(); self.studio_style.addItems(STYLES)
-        self.studio_idea = QTextEdit()
-        self.studio_idea.setMaximumHeight(90)
-        self.studio_idea.setPlaceholderText("Themes, hometown, attitude, narrative, lyrical subject, album direction...")
-        form.addRow("Artist", self.artist_pick)
-        form.addRow("Create", self.task_pick)
-        form.addRow("Genre / Style", self.studio_style)
-        form.addRow("Creative brief", self.studio_idea)
-        layout.addLayout(form)
-        layout.addWidget(QLabel("Creative variation, independent choices for this song rather than a fixed genre template:"))
-        self.variation_preview = QTextEdit()
-        self.variation_preview.setReadOnly(True)
-        self.variation_preview.setMaximumHeight(116)
-        self.variation_preview.setPlaceholderText("Click Shuffle Creative Direction to preview distinct choices.")
-        layout.addWidget(self.variation_preview)
-        layout.addWidget(self.button("Shuffle creative direction", self.shuffle_variation))
+        for label, widget in (("&Artist", self.artist_pick), ("&Create", self.task_pick), ("&Genre / style", self.studio_style)):
+            form.addRow(label, widget)
+        setup.addLayout(form)
+        brief_label = QLabel("Creative &brief")
+        self.studio_idea = QTextEdit(); self.studio_idea.setMinimumHeight(40); self.studio_idea.setAcceptRichText(False)
+        self.studio_idea.setPlaceholderText("Who is speaking? What happened? Give the song a place, a conflict, and a detail worth remembering.")
+        brief_label.setBuddy(self.studio_idea); setup.addWidget(brief_label)
+        setup.addWidget(self.studio_idea, 3)
+        setup.addWidget(self.button("Shuffle direction", self.shuffle_variation))
+        self.variation_preview = QTextEdit(); self.variation_preview.setMinimumHeight(40); self.variation_preview.setReadOnly(True)
+        self.variation_preview.setPlaceholderText("Optional: shuffle a fresh story, groove and arrangement.")
+        setup.addWidget(self.variation_preview, 2)
+        setup.addWidget(self.button("Models and AI settings…", lambda: self.tabs.setCurrentIndex(3)))
+        self.studio_idea.textChanged.connect(self.refresh_variation_brief)
         self.studio_style.currentTextChanged.connect(self.clear_variation)
         self.studio_style.currentTextChanged.connect(self.apply_genre_audio_defaults)
+        right = QWidget(); editor = QVBoxLayout(right); editor.setContentsMargins(8, 0, 0, 0)
         controls = QHBoxLayout()
-        controls.addWidget(self.button("Generate with local AI", self.generate_studio))
-        controls.addWidget(self.button("Save to library", self.save_draft))
-        controls.addWidget(self.button("Save artist biography", self.save_bio))
-        layout.addLayout(controls)
-        self.review_status = QLabel("Curation: select models for Research, Draft, Edit and Audit in AI Settings.")
-        self.review_status.setWordWrap(True)
-        layout.addWidget(self.review_status)
-        self.studio_output = QTextEdit()
-        self.studio_output.setPlaceholderText("Curated output appears here. Edit before saving.")
-        layout.addWidget(self.studio_output, 1)
-        layout.addWidget(QLabel("For songs: Suno Custom Mode has separate Lyrics, Style of Music and Exclude fields."))
+        self.generate_button = self.button("&Generate", self.generate_studio)
+        self.generate_button.setObjectName("primary")
+        self.generate_button.setShortcut("Ctrl+Return")
+        self.cancel_button = self.button("Cancel", self.cancel_generation); self.cancel_button.setEnabled(False)
+        controls.addWidget(self.generate_button); controls.addWidget(self.cancel_button); controls.addStretch()
+        editor.addLayout(controls)
+        self.review_status = QLabel("Ready. Choose your models in AI Settings, then write a brief.")
+        self.review_status.setWordWrap(True); self.review_status.setAccessibleName("Generation status")
+        editor.addWidget(self.review_status)
         self.suno_tabs = QTabWidget()
-        self.lyrics_output = QTextEdit()
-        self.style_output = QTextEdit()
-        self.exclude_output = QTextEdit()
-        for name, field in (("Tagged Lyrics", self.lyrics_output), ("Style Prompt", self.style_output), ("Exclude Styles", self.exclude_output)):
+        self.lyrics_output = QTextEdit(); self.studio_output = QTextEdit()
+        self.style_output = QTextEdit(); self.exclude_output = QTextEdit()
+        self.review_details = QTextEdit(); self.review_details.setReadOnly(True)
+        for name, field in (("Lyrics", self.lyrics_output), ("Style", self.style_output), ("Excludes", self.exclude_output), ("Full draft", self.studio_output), ("Review", self.review_details)):
+            field.setAcceptRichText(False); field.setAccessibleName(name + " editor")
+            field.setPlaceholderText("Write here, or generate a draft. Your text stays editable.")
             self.suno_tabs.addTab(field, name)
-        self.suno_tabs.setMaximumHeight(245)
-        layout.addWidget(self.suno_tabs)
-        copy_controls = QHBoxLayout()
-        copy_controls.addWidget(self.button("Copy lyrics", lambda: QApplication.clipboard().setText(self.lyrics_output.toPlainText())))
-        copy_controls.addWidget(self.button("Copy style", lambda: QApplication.clipboard().setText(self.style_output.toPlainText())))
-        copy_controls.addWidget(self.button("Copy excludes", lambda: QApplication.clipboard().setText(self.exclude_output.toPlainText())))
-        layout.addLayout(copy_controls)
-        self.tabs.addTab(tab, "Songwriting & Albums")
+        editor.addWidget(self.suno_tabs, 1)
+        actions = QHBoxLayout()
+        save = self.button("&Save to library", self.save_draft); save.setShortcut("Ctrl+S")
+        actions.addWidget(save); actions.addWidget(self.button("Export text…", self.export_text))
+        actions.addWidget(self.button("Copy tab", lambda: QApplication.clipboard().setText(self.suno_tabs.currentWidget().toPlainText())))
+        editor.addLayout(actions)
+        self.save_bio_button=self.button("Use full draft as artist biography",self.save_bio)
+        editor.addWidget(self.save_bio_button)
+        self.save_bio_button.setVisible(self.task_pick.currentText()=='Artist biography')
+        self.task_pick.currentTextChanged.connect(self.update_task_context)
+        split.addWidget(left); split.addWidget(right); split.setChildrenCollapsible(False)
+        left.setMinimumWidth(260); right.setMinimumWidth(400)
+        split.setSizes([320, 750]); split.setStretchFactor(1, 3)
+        layout.addWidget(split, 1)
+        self.tabs.addTab(tab, "Songwriting")
+        self.cancel_event = threading.Event()
+        self.generation_running = False
+
+    def cancel_generation(self):
+        for record in self.activities.values():
+            if record['cancel']==self.cancel_generation:record['pending']=True
+        self.cancel_event.set()
+        self.cancel_button.setEnabled(False)
+        self.review_status.setText("Cancel requested. Waiting for the current model request; no further stages will run.")
+        self.update_activity()
+
+    def export_text(self):
+        text = self.suno_tabs.currentWidget().toPlainText()
+        if not text.strip():
+            self.statusBar().showMessage("The selected editor is empty."); return
+        path, _ = QFileDialog.getSaveFileName(self, "Export selected editor", "song.txt", "Text (*.txt)")
+        if path:
+            try:
+                Path(path).write_text(text, encoding="utf-8")
+                self.statusBar().showMessage("Exported " + path)
+            except OSError as exc:
+                QMessageBox.warning(self, "Export failed", str(exc))
 
     def init_library(self):
         tab, layout = self.panel()
@@ -173,7 +242,7 @@ class MainWindow(QMainWindow):
         split.setStretchFactor(1, 2)
         layout.addWidget(self.button("Refresh library", self.refresh_library))
         layout.addWidget(split, 1)
-        self.tabs.addTab(tab, "Library")
+        self.tabs.addTab(self.scroll_panel(tab), "Library")
 
     def init_settings(self):
         tab, layout = self.panel()
@@ -182,14 +251,14 @@ class MainWindow(QMainWindow):
         self.model = QComboBox(); self.model.setEditable(True)
         self.model.setCurrentText(self.settings.get("model", ""))
         form.addRow("Ollama server URL", self.endpoint)
-        form.addRow("Text generation model", self.model)
+        form.addRow("Model Manager selection (roles below write songs)", self.model)
         layout.addLayout(form)
-        layout.addWidget(self.button("Discover installed Ollama models", self.refresh_models))
+        layout.addWidget(self.button("Discover available local models", self.refresh_models))
         layout.addWidget(self.button("Save settings", self.persist_settings))
-        self.connection_status = QLabel("Click Discover to query /api/tags. Model files alone do not confirm availability.")
+        self.connection_status = QLabel("Discover queries the configured Ollama service.")
         self.connection_status.setWordWrap(True)
         layout.addWidget(self.connection_status)
-        layout.addWidget(QLabel("Ollama is used for curated text. ACE-Step is configured separately in Music Production."))
+        layout.addWidget(QLabel("Writing uses the four selected Ollama models."))
         layout.addWidget(QLabel("For your Goodneighbor Linux server, use an SSH tunnel to its loopback Ollama port, not the Windows PC model paths."))
         layout.addWidget(QLabel("Prompts are sent to the configured endpoint. Do not expose Ollama directly to the internet."))
         self.role_models = {}
@@ -203,57 +272,100 @@ class MainWindow(QMainWindow):
         form.addRow("Minimum audit score", self.threshold)
         form.addRow("Maximum rewrites", self.max_rewrites)
         layout.addStretch()
-        self.tabs.addTab(tab, "AI Settings")
+        self.tabs.addTab(self.scroll_panel(tab), "AI Settings")
+
+    def show_activity_text(self, text):
+        self.activity_label.setToolTip(text)
+        self.activity_label.setText(self.activity_label.fontMetrics().elidedText(text,Qt.TextElideMode.ElideRight,max(100,self.activity_label.width())))
+
+    def track_activity(self, worker, label, cancel=None):
+        self.activities[worker]={'start':time.monotonic(),'stage':label,'context':label,'cancel':cancel,'pending':False}
+        worker.signals.progress.connect(lambda stage: self.set_activity_stage(worker,stage))
+        self.activity_progress.show(); self.activity_timer.start(); self.update_activity()
+        self.generate_button.setEnabled(False); self.audio_generate.setEnabled(False); self.stinger_generate.setEnabled(False); self.stinger_keep.setEnabled(False); self.stinger_unload.setEnabled(False)
+
+    def set_activity_stage(self, worker, stage):
+        if '[Device] ' in stage:
+            self.last_text_device=stage.split('[Device] ',1)[1]
+            self.model_summary.setText('Draft model: '+self.role_models['draft'].currentText()+'  ·  Last text device: '+self.last_text_device)
+        if worker in self.activities:
+            self.activities[worker]['stage']=stage; self.update_activity()
+
+    def update_activity(self):
+        if not self.activities:return
+        record=next(iter(self.activities.values()))
+        seconds=int(time.monotonic()-record['start'])
+        stage=record['stage']
+        if stage!=record['context']:stage+=' · '+record['context']
+        text=('Cancel pending — ' if record['pending'] else 'Working — ')+stage
+        if len(self.activities)>1:text+=f' (+{len(self.activities)-1} other operation)'
+        self.show_activity_text(text);self.statusBar().showMessage(text)
+        self.activity_elapsed.setText(f'Elapsed {seconds//60:02d}:{seconds%60:02d}')
+        self.activity_cancel.setEnabled(bool(record['cancel']) and not record['pending'])
+        self.activity_cancel.setToolTip('Request cancellation; current text request may need to finish first.' if record['cancel'] else 'This operation cannot be canceled from the app.')
+
+    def cancel_active(self):
+        if self.activities:
+            record=next(iter(self.activities.values()))
+            if record['cancel'] and not record['pending']:
+                record['pending']=True;record['cancel']();self.update_activity()
+
+    def finish_activity(self, worker, outcome):
+        record=self.activities.pop(worker,None)
+        if self.activities:
+            self.generate_button.setEnabled(False);self.audio_generate.setEnabled(False);self.stinger_generate.setEnabled(False);self.stinger_keep.setEnabled(False);self.stinger_unload.setEnabled(False)
+            self.update_activity();return
+        self.activity_timer.stop();self.activity_progress.hide();self.activity_cancel.setEnabled(False)
+        self.generate_button.setEnabled(True);self.audio_generate.setEnabled(True);self.stinger_generate.setEnabled(True);self.stinger_keep.setEnabled(True);self.stinger_unload.setEnabled(self.stinger_keep.isChecked())
+        elapsed=int(time.monotonic()-record['start']) if record else 0
+        self.activity_elapsed.setText(f'Took {elapsed//60:02d}:{elapsed%60:02d}')
+        self.show_activity_text(outcome);self.statusBar().showMessage(outcome)
 
     def busy(self, work, callback, *, log=None, with_progress=False):
+        origin=self.sender()
+        if isinstance(origin,QPushButton):origin.setEnabled(False)
+        label=origin.text() if isinstance(origin,QPushButton) else 'Checking local backend'
         worker = Work(work, with_progress=with_progress)
         if log is not None:
             worker.signals.progress.connect(log)
-        def completed(result):
-            try:
-                self.statusBar().showMessage("Ready")
-                callback(result)
-            finally:
-                if worker in self.workers:
-                    self.workers.remove(worker)
-        def failed(message):
-            try:
-                self.statusBar().showMessage("Operation failed")
-                if log is not None:
-                    log("ERROR: " + message)
-                QMessageBox.warning(self, "Operation failed", message)
-            finally:
-                if worker in self.workers:
-                    self.workers.remove(worker)
-        worker.signals.done.connect(completed)
-        worker.signals.error.connect(failed)
-        self.workers.append(worker)
-        self.statusBar().showMessage("Working...")
-        self.pool.start(worker)
+        def finish(output=None,error=None):
+            self.workers.remove(worker)
+            if isinstance(origin,QPushButton):origin.setEnabled(True)
+            if error:
+                self.finish_activity(worker,'Failed: '+error)
+                QMessageBox.warning(self,'Operation failed',error)
+            else:
+                try:callback(output)
+                except Exception as exc:self.finish_activity(worker,'Failed: '+str(exc))
+                else:self.finish_activity(worker,'Finished: '+label)
+        worker.signals.done.connect(lambda output:finish(output=output))
+        worker.signals.error.connect(lambda error:finish(error=error))
+        self.workers.append(worker);self.track_activity(worker,label);self.pool.start(worker)
 
     def selected_model(self):
         return self.model.currentText().strip()
 
     def persist_settings(self):
-        self.settings = {"url": self.endpoint.text().strip(), "model": self.selected_model(),
+        self.settings = {**self.settings, "url": self.endpoint.text().strip(), "model": self.selected_model(),
                          "roles": {role: selector.currentText().strip() for role, selector in self.role_models.items()},
                          "threshold": self.threshold.value(), "max_rewrites": self.max_rewrites.value()}
         save_settings(self.settings)
         self.statusBar().showMessage("Settings saved")
+
 
     def refresh_models(self):
         url = self.endpoint.text().strip()
         def display(models):
             previous = self.selected_model()
             self.model.clear(); self.model.addItems(models)
-            if previous in models: self.model.setCurrentText(previous)
+            if previous: self.model.setCurrentText(previous)
             for role, combo in self.role_models.items():
                 existing = combo.currentText()
                 combo.clear(); combo.addItems(models)
-                if existing in models: combo.setCurrentText(existing)
+                if existing: combo.setCurrentText(existing)
                 elif models: combo.setCurrentText(models[0])
-            self.connection_status.setText(f"Connected. Found {len(models)} model(s): {', '.join(models) or '(none)'}")
-        self.busy(lambda: check_ollama_api(url, timeout=15)['models'], display, log=self.log_manager)
+            self.connection_status.setText(f"Found {len(models)} available model entries: {', '.join(models) or '(none)'}")
+        self.busy(lambda: check_ollama_api(url, timeout=15)['models'], display)
 
     def generate_names(self):
         try:
@@ -293,13 +405,27 @@ class MainWindow(QMainWindow):
         self.pending_variation = None
         self.variation_preview.clear()
 
+    def update_task_context(self, task):
+        self.save_bio_button.setVisible(task=='Artist biography')
+        self.studio_idea.setPlaceholderText('Optional artist background, personality, career details or themes. Leave blank to develop a fictional biography.' if task=='Artist biography' else ('Who is speaking? What happened? Give the song a place, a conflict, and a detail worth remembering.' if task=='Song lyrics' else 'Optional direction for '+task.lower()+'.'))
+        if task != 'Song lyrics':self.variation_preview.setPlainText(OUTPUT_CONTRACTS[task])
+        elif self.pending_variation:self.refresh_variation_brief()
+        else:self.variation_preview.clear()
+
+    def refresh_variation_brief(self):
+        if self.task_pick.currentText() != 'Song lyrics':return
+        if self.pending_variation:
+            self.variation_preview.setPlainText(variation_prompt(self.pending_variation,self.studio_idea.toPlainText()))
+
     def shuffle_variation(self):
+        if self.task_pick.currentText() != 'Song lyrics':
+            self.variation_preview.setPlainText(OUTPUT_CONTRACTS[self.task_pick.currentText()]);return
         genre = self.studio_style.currentText()
         artist = self.artist_context()
         artist_id = artist['id'] if artist else None
         recent = self.db.recent_variations(genre, artist_id)
         self.pending_variation = make_variation(genre, recent)
-        self.variation_preview.setPlainText(variation_prompt(self.pending_variation))
+        self.variation_preview.setPlainText(variation_prompt(self.pending_variation, self.studio_idea.toPlainText()))
 
     def apply_genre_audio_defaults(self, style):
         # These widgets are initialized after Studio; early signals must be ignored.
@@ -307,6 +433,20 @@ class MainWindow(QMainWindow):
             self.audio_scale.setCurrentText('minor' if is_metal(style) else 'major')
 
     def generate_studio(self):
+        if self.generation_running or self.activities:
+            return
+        if any(not w.currentText().strip() for w in self.role_models.values()):
+            self.review_status.setText("Choose an installed model for every role in AI Settings.")
+            self.tabs.setCurrentIndex(3)
+            return
+        if any(w.toPlainText().strip() for w in (self.studio_output, self.lyrics_output, self.style_output, self.exclude_output)):
+            if QMessageBox.question(self, "Replace current draft?", "Save or export your edits first. Replace the current editors when generation succeeds?") != QMessageBox.StandardButton.Yes:
+                return
+        self.generation_running = True
+        self.cancel_event.clear()
+        self.generate_button.setEnabled(False); self.cancel_button.setEnabled(True)
+        for widget in (self.artist_pick, self.task_pick, self.studio_style, self.studio_idea, self.suno_tabs):
+            widget.setEnabled(False)
         task = self.task_pick.currentText()
         style = self.studio_style.currentText()
         idea = self.studio_idea.toPlainText()
@@ -318,14 +458,41 @@ class MainWindow(QMainWindow):
         plan = self.pending_variation or make_variation(style, self.db.recent_variations(style, artist_id))
         self.pending_variation = None
         self.active_variation = (style, artist_id, plan)
-        prior_songs = self.db.recent_song_samples(artist_id) if task == 'Song lyrics' else []
-        self.variation_preview.setPlainText(variation_prompt(plan))
+        self.variation_preview.setPlainText(variation_prompt(plan, idea) if task == "Song lyrics" else OUTPUT_CONTRACTS[task])
         self.review_status.setText("Curation in progress. Research → Draft → Edit → Independent Audit.")
-        self.song_approved = False
-        self.reviewed_song_digest = None
-        self.suno_package = None
-        self.busy(lambda: run_curation(task, style, artist, idea, url, roles,
-                                      threshold=threshold, max_rewrites=attempts, variation=plan, prior_songs=prior_songs), self.display_curated)
+        if task == "Song lyrics":
+            self.song_approved = False
+            self.reviewed_song_digest = None
+            self.suno_package = None
+        prior_songs = self.db.recent_song_samples(artist_id) if task == 'Song lyrics' else []
+        worker = Work(lambda: run_curation(task, style, artist, idea, url, roles,
+            threshold=threshold, max_rewrites=attempts, variation=plan, prior_songs=prior_songs,
+            cancelled=self.cancel_event.is_set, notify=worker.signals.progress.emit))
+        def finish(result=None, error=None):
+            self.generation_running = False
+            self.generate_button.setEnabled(True); self.cancel_button.setEnabled(False)
+            for widget in (self.artist_pick, self.task_pick, self.studio_style, self.studio_idea, self.suno_tabs):
+                widget.setEnabled(True)
+            self.workers.remove(worker)
+            if self.cancel_event.is_set():
+                self.active_variation = None
+                self.review_status.setText("Canceled. Previous draft preserved.")
+            elif error:
+                self.active_variation = None
+                self.review_details.setPlainText(error)
+                self.review_status.setText("Generation failed: " + error[:180] + (" — see Review" if len(error) > 180 else ""))
+            else:
+                self.display_curated(result)
+            outcome='Canceled. Previous draft preserved.' if self.cancel_event.is_set() else ('Failed: '+error if error else 'Finished: '+self.review_status.text())
+            if error and 'timed out' in error.lower():
+                outcome='Timed out: '+error+' — Check this role in AI Settings. Prior draft preserved.'
+                self.review_status.setText(outcome)
+            self.finish_activity(worker,outcome)
+        worker.signals.progress.connect(lambda status: None if self.cancel_event.is_set() else self.review_status.setText(status))
+        worker.signals.done.connect(lambda result: finish(result=result))
+        worker.signals.error.connect(lambda error: finish(error=error))
+        self.workers.append(worker); self.track_activity(worker,'Songwriting via '+url,self.cancel_generation); self.pool.start(worker)
+
 
     def display_curated(self, result):
         if self.active_variation:
@@ -333,27 +500,45 @@ class MainWindow(QMainWindow):
             self.db.record_variation(style, artist_id, plan)
             self.active_variation = None
         status = "APPROVED" if result.approved else "NEEDS REVISION"
-        self.review_status.setText(f"{status}, score {result.score}/100. {result.feedback}")
+        self.review_status.setText(f"{self.task_pick.currentText()} · {status} · {result.score}/100. Read the Review tab for feedback.")
+        self.review_details.setPlainText(result.feedback)
         self.studio_output.setPlainText(result.content)
         if result.suno:
             self.suno_package = result.suno
             self.song_approved = bool(result.approved)
             self.reviewed_song_digest = hashlib.sha256(export_suno(result.suno).encode("utf-8")).hexdigest()
+            self.suno_tabs.setCurrentIndex(0)
             self.lyrics_output.setPlainText(result.suno.lyrics)
             self.style_output.setPlainText(result.suno.style)
             self.exclude_output.setPlainText(result.suno.exclude_styles)
         else:
-            self.lyrics_output.clear(); self.style_output.clear(); self.exclude_output.clear()
+            # Non-song artifacts and rejected song formats retain existing song fields.
+            self.suno_tabs.setCurrentIndex(3)
+            if self.task_pick.currentText() == 'Song lyrics':
+                self.review_status.setText('No new lyrics delivered. Raw response is in Full draft; see Review for the format error. Previous lyrics preserved.')
+
+        for field in (self.studio_output, self.lyrics_output, self.style_output, self.exclude_output):
+            field.document().setModified(bool(field.toPlainText()))
 
     def save_draft(self):
         if self.task_pick.currentText() == "Song lyrics" and self.suno_package:
             body = export_suno(self.current_suno())
+        elif self.task_pick.currentText() == "Song lyrics":
+            body = self.lyrics_output.toPlainText().strip() or self.studio_output.toPlainText().strip()
         else:
             body = self.studio_output.toPlainText().strip()
         if not body:
             QMessageBox.information(self, "Nothing to save", "Generate or write some content first."); return
         self.db.add_draft(self.artist_pick.currentData(), self.task_pick.currentText(), body)
         self.refresh_library()
+        if self.task_pick.currentText() == "Song lyrics" and self.suno_package:
+            saved_fields = (self.lyrics_output, self.style_output, self.exclude_output)
+        elif self.task_pick.currentText() == "Song lyrics" and self.lyrics_output.toPlainText().strip():
+            saved_fields = (self.lyrics_output,)
+        else:
+            saved_fields = (self.studio_output,)
+        for field in saved_fields:
+            field.document().setModified(False)
         self.statusBar().showMessage("Draft saved")
 
     def save_bio(self):
@@ -363,6 +548,8 @@ class MainWindow(QMainWindow):
         text = self.studio_output.toPlainText().strip()
         if not text:
             return
+        if "lyrics" in extract_json(text):
+            QMessageBox.warning(self,"Wrong artifact","The full draft contains song JSON, not an artist biography. It has not been saved as a biography."); return
         self.db.set_bio(artist_id, text)
         self.refresh_library()
         self.statusBar().showMessage("Artist biography updated")
@@ -411,7 +598,7 @@ class MainWindow(QMainWindow):
         self.pattern_list = QListWidget(); layout.addWidget(self.pattern_list, 1)
         self.part_kind.currentIndexChanged.connect(self.refresh_word_bank)
         self.refresh_word_bank()
-        self.tabs.addTab(tab, "Word Bank")
+        self.tabs.addTab(self.scroll_panel(tab), "Word Bank")
 
     def refresh_word_bank(self, *_):
         self.part_list.clear()
@@ -625,6 +812,7 @@ class MainWindow(QMainWindow):
         self.busy(lambda: verify_model(self.endpoint.text().strip(),self.selected_model()),
                   lambda result: self.log_manager("Verified model: "+str(result)),log=self.log_manager)
 
+
     def pick_gguf(self):
         path, _ = QFileDialog.getOpenFileName(self, "Locate a GGUF model", str(Path.home()), "GGUF Models (*.gguf)")
         if path:
@@ -646,21 +834,36 @@ class MainWindow(QMainWindow):
         self.busy(lambda: import_local_gguf(url,exe,src,name),
                   lambda info: (self.log_manager("Imported "+str(info)),self.refresh_models()),log=self.log_manager)
 
-    def audio_scroll_panel(self, widget):
-        scroll=QScrollArea();scroll.setWidgetResizable(True);scroll.setWidget(widget)
-        return scroll
-
-    def start_audio_elapsed(self, label):
-        self.audio_started=time.monotonic();self.audio_activity_label=label
-        self.audio_elapsed_timer.start();self.update_audio_elapsed()
-
-    def update_audio_elapsed(self):
-        seconds=int(time.monotonic()-self.audio_started)
-        self.statusBar().showMessage(f'{self.audio_activity_label} — elapsed {seconds//60:02d}:{seconds%60:02d}')
-
     def init_audio(self):
         tab,layout=self.panel()
-        layout.addWidget(QLabel("Generate a song from the Lyrics and Style tabs using the selected local audio engine."))
+        stinger = QGroupBox("Short Metal Stinger")
+        stinger_controls = QFormLayout(stinger)
+        self.stinger_style = QComboBox()
+        self.stinger_style.setAccessibleName("Metal stinger style")
+        for key, (name, _, _, _) in STINGER_STYLES.items():
+            self.stinger_style.addItem(name, key)
+        self.stinger_seconds = QComboBox()
+        self.stinger_seconds.setAccessibleName("Metal stinger target length")
+        for seconds in STINGER_TARGETS:
+            self.stinger_seconds.addItem("Up to 30 seconds" if seconds == 30 else f"About {seconds} seconds", seconds)
+        self.stinger_seconds.setCurrentIndex(1)
+        stinger_controls.addRow("Riff style", self.stinger_style)
+        stinger_controls.addRow("Target length", self.stinger_seconds)
+        self.stinger_generate = self.button("Generate instrumental stinger", self.render_stinger)
+        stinger_note = QLabel("Uses local MiniMax and the output settings below, not your song draft. "
+                              "Length is approximate with a 30-second cap. Listen before using.")
+        stinger_note.setWordWrap(True)
+        stinger_controls.addRow(stinger_note)
+        stinger_controls.addRow(self.stinger_generate)
+        self.stinger_keep = QCheckBox("Keep MiniMax loaded")
+        self.stinger_keep.setToolTip("Keeps this app’s worker loaded until you unload it or exit. It may hold RAM and VRAM between renders.")
+        self.stinger_keep.toggled.connect(self.toggle_minimax_standby)
+        self.stinger_unload = self.button("Unload MiniMax",self.unload_minimax)
+        self.stinger_unload.setEnabled(False)
+        stinger_controls.addRow(self.stinger_keep,self.stinger_unload)
+        layout.addWidget(stinger)
+
+        layout.addWidget(QLabel("Full song: uses the Lyrics and Style tabs and the selected audio engine."))
         form=QFormLayout()
         self.audio_engine=QComboBox(); self.audio_engine.addItems(["ACE-Step 1.5","MiniMax Music 3 (local)"])
         self.audio_engine_note=QLabel(); self.audio_engine_note.setWordWrap(True)
@@ -680,6 +883,13 @@ class MainWindow(QMainWindow):
         self.audio_scale.setCurrentText('major')
         self.audio_format=QComboBox(); self.audio_format.addItems(FORMATS.keys())
         self.audio_folder=QLineEdit(str(paths()/"rendered-songs"))
+        output_row=QWidget()
+        output_layout=QHBoxLayout(output_row); output_layout.setContentsMargins(0,0,0,0)
+        output_layout.addWidget(self.audio_folder,1)
+        choose_output=self.button("Choose folder…",self.browse_audio_folder)
+        choose_output.setToolTip("Change where new audio renders are saved")
+        output_layout.addWidget(choose_output)
+        self.audio_folder.setAccessibleName("Output directory")
         self.ffmpeg_path=QLineEdit("ffmpeg")
         self.ffprobe_path=QLineEdit("ffprobe")
         for title,w in (("Audio engine",self.audio_engine),("ACE backend",self.ace_mode),("ACE API (local SSH tunnel)",self.ace_url),
@@ -687,7 +897,7 @@ class MainWindow(QMainWindow):
                        ("ACE model directory",self.ace_models),("GPU device",self.ace_device),
                        ("BPM (numeric request)",self.audio_bpm),("Meter numerator",self.audio_meter),("Requested duration seconds",self.audio_seconds),
                        ("Key",self.audio_key),("Scale",self.audio_scale),("Export format",self.audio_format),
-                       ("Output directory",self.audio_folder),("FFmpeg",self.ffmpeg_path),
+                       ("Output directory",output_row),("FFmpeg",self.ffmpeg_path),
                        ("FFprobe",self.ffprobe_path)):
             form.addRow(title,w)
         layout.addLayout(form)
@@ -695,7 +905,9 @@ class MainWindow(QMainWindow):
         buttons=QHBoxLayout()
         self.style_timing_button=self.button("Use timing from Style", self.use_style_timing)
         buttons.addWidget(self.style_timing_button)
-        buttons.addWidget(self.button("Browse output directory", self.browse_audio_folder))
+        open_output=self.button("Open output folder",self.open_audio_folder)
+        open_output.setToolTip("Open the current output folder in your file manager")
+        buttons.addWidget(open_output)
         buttons.addWidget(self.button("Verify selected engine + FFmpeg", self.verify_audio))
         self.audio_generate = self.button("Generate music + vocals", self.render_audio)
         buttons.addWidget(self.audio_generate)
@@ -705,10 +917,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         self.audio_log=QTextEdit(); self.audio_log.setReadOnly(True); self.audio_log.setMaximumHeight(145)
         layout.addWidget(self.audio_log)
-        self.tabs.addTab(self.audio_scroll_panel(tab),"Music Production")
+        self.tabs.addTab(self.scroll_panel(tab),"Music Production")
         self.audio_cancel_event = threading.Event()
-        self.audio_elapsed_timer=QTimer(self); self.audio_elapsed_timer.setInterval(500)
-        self.audio_elapsed_timer.timeout.connect(self.update_audio_elapsed)
         self.audio_fields = {
             'engine': self.audio_engine, 'mode': self.ace_mode, 'server_url': self.ace_url, 'lm_executable': self.ace_lm,
             'synth_executable': self.ace_synth, 'model_dir': self.ace_models, 'device': self.ace_device,
@@ -748,6 +958,24 @@ class MainWindow(QMainWindow):
         folder=QFileDialog.getExistingDirectory(self,"Choose music output directory",self.audio_folder.text())
         if folder: self.audio_folder.setText(folder)
 
+    def open_audio_folder(self):
+        location=self.audio_folder.text().strip()
+        if not location:
+            QMessageBox.information(self,"No output folder","Choose an output folder first.")
+            return
+        try:
+            folder=Path(location).expanduser().absolute()
+            is_dir=folder.is_dir()
+        except (OSError,RuntimeError,ValueError):
+            is_dir=False
+        if not is_dir:
+            QMessageBox.information(self,"Output folder not found",
+                "Choose an existing folder or generate a render to create the configured folder.")
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            QMessageBox.warning(self,"Could not open output folder",
+                "Your desktop did not accept the request to open the file manager.")
+
     def music_config(self):
         return MusicConfig(auto_filename=self.suno_package is None,engine='minimax' if self.audio_engine.currentIndex()==1 else 'ace',mode=self.ace_mode.currentText(),server_url=self.ace_url.text().strip(),
             lm_executable=self.ace_lm.text().strip(),synth_executable=self.ace_synth.text().strip(),
@@ -757,7 +985,7 @@ class MainWindow(QMainWindow):
             ffprobe=self.ffprobe_path.text().strip())
 
     def use_style_timing(self):
-        if self.workers:return
+        if self.activities:return
         timing=caption_timing(self.style_output.toPlainText())
         if len(timing['bpms'])==1 and 45<=timing['bpms'][0]<=260:self.audio_bpm.setValue(timing['bpms'][0])
         else:
@@ -783,10 +1011,12 @@ class MainWindow(QMainWindow):
     def cancel_audio(self):
         self.audio_cancel_event.set();self.audio_cancel.setEnabled(False)
         self.audio_log.append('Cancel requested; stopping this app’s current render before releasing its lock.')
-        self.statusBar().showMessage('Canceling this audio render...')
+        for record in self.activities.values():
+            if record['cancel']==self.cancel_audio:record['pending']=True
+        self.update_activity()
 
     def render_audio(self):
-        if self.workers:return
+        if self.activities:return
         lyrics=self.lyrics_output.toPlainText().strip()
         style=self.style_output.toPlainText().strip()
         if not lyrics or not style:
@@ -810,25 +1040,86 @@ class MainWindow(QMainWindow):
                     self.audio_log.append('Render not started. Adjust duration/timing, or edit the lyrics/Style, then generate again.')
                 return
             self.audio_log.append('Preflight warnings acknowledged; lyrics and controls sent unchanged: '+' | '.join(checks['warnings']))
+        if not self.allow_competing_render("the full-song render"):
+            return
+        self.start_audio_work(lambda progress, canceled: generate_song(pkg,conf,folder,progress,canceled),
+                              'Rendering music and vocals.',
+                              'MiniMax Music 3 / ROCm' if conf.engine=='minimax' else 'ACE-Step / '+conf.device)
+
+    def render_stinger(self):
+        if self.activities:
+            return
+        folder = self.audio_folder.text().strip()
+        if not folder:
+            QMessageBox.information(self, "No output folder", "Choose an output folder first.")
+            return
+        style = self.stinger_style.currentData()
+        seconds = self.stinger_seconds.currentData()
+        conf = self.music_config()
+        warm = self.minimax_session if self.stinger_keep.isChecked() else None
+        self.start_audio_work(lambda progress, canceled: generate_metal_stinger(style,seconds,conf,folder,progress,canceled,
+                                                                                **({'warm_session':warm} if warm else {})),
+                              'Rendering an instrumental stinger. Song draft and settings are unchanged.',
+                              'MiniMax metal stinger / ROCm', warm=bool(warm))
+
+    def toggle_minimax_standby(self, checked):
+        if not checked and not self.activities:
+            self.minimax_session.close()
+        self.stinger_unload.setEnabled(checked and not self.activities)
+
+    def unload_minimax(self):
+        if not self.activities:
+            self.stinger_keep.setChecked(False)
+            self.audio_log.append('MiniMax standby unloaded.')
+
+    def allow_competing_render(self, operation):
+        if not self.minimax_session.has_worker():
+            return True
+        decision = QMessageBox.question(
+            self, "MiniMax is still loaded",
+            f"Unload MiniMax and start {operation}? Choose Cancel to leave it loaded.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel)
+        if decision != QMessageBox.StandardButton.Yes:
+            return False
+        self.unload_minimax()
+        return True
+
+    def start_audio_work(self, render, message, label, *, warm=False):
         self.audio_cancel_event.clear()
-        self.audio_generate.setEnabled(False); self.audio_cancel.setEnabled(True)
-        self.audio_log.append('Rendering music and vocals. Maximum work time: 15 minutes. Cancel stops this app’s render only.')
-        worker=Work(lambda: generate_song(pkg,conf,folder,worker.signals.progress.emit,self.audio_cancel_event.is_set))
+        self.audio_cancel.setEnabled(True)
+        self.audio_log.append(message + ' Maximum work time: 15 minutes. Cancel stops this app’s render only.')
+        worker=Work(lambda: render(worker.signals.progress.emit,self.audio_cancel_event.is_set))
         def finish(message):
             self.audio_log.append(message)
-            self.audio_generate.setEnabled(True); self.audio_cancel.setEnabled(False)
+            self.audio_cancel.setEnabled(False)
             self.workers.remove(worker)
-            self.audio_elapsed_timer.stop()
-            self.statusBar().showMessage('Canceled: audio render stopped.' if self.audio_cancel_event.is_set() else message)
+            self.finish_activity(worker,'Canceled: audio render stopped.' if self.audio_cancel_event.is_set() else message)
         worker.signals.progress.connect(self.audio_log.append)
-        worker.signals.done.connect(lambda result: finish(render_summary(result)))
-        worker.signals.error.connect(lambda error: finish('Render stopped: '+error))
-        self.workers.append(worker); self.start_audio_elapsed('MiniMax Music 3 / ROCm' if conf.engine=='minimax' else 'ACE-Step / '+conf.device); self.pool.start(worker)
+        def done(result):
+            available = result.get('stinger',{}).get('warm_next_take',False)
+            if warm and (not available or self.audio_cancel_event.is_set()):
+                self.minimax_session.close()
+                self.stinger_keep.setChecked(False)
+            if warm and available and not self.audio_cancel_event.is_set():
+                self.audio_log.append('MiniMax kept loaded. Use Unload MiniMax to free its memory.')
+            finish(render_summary(result))
+        def error(message):
+            if warm:
+                self.stinger_keep.setChecked(False)
+            finish('Render stopped: '+message)
+        worker.signals.done.connect(done)
+        worker.signals.error.connect(error)
+        self.workers.append(worker); self.track_activity(worker,label,self.cancel_audio); self.pool.start(worker)
 
     def closeEvent(self, event):
         if self.workers:
-            self.statusBar().showMessage('Wait for the active operation or cancel the audio render before closing.')
-            event.ignore();return
+            self.statusBar().showMessage("Wait for the active operation to finish; cancel songwriting first if needed.")
+            event.ignore(); return
+        if any(w.document().isModified() for w in (self.studio_output, self.lyrics_output, self.style_output, self.exclude_output)):
+            if QMessageBox.question(self, "Unsaved edits", "Close without saving your editor changes?") != QMessageBox.StandardButton.Yes:
+                event.ignore(); return
+        self.minimax_session.close()
         self.managed_runtime.stop()
         self.name_bank.close()
         super().closeEvent(event)
@@ -837,21 +1128,30 @@ class MainWindow(QMainWindow):
         self.library_content.setPlainText(self.entries[index] if 0 <= index < len(self.entries) else "")
 
 
+STYLE = """
+QWidget { background: #0d1117; color: #f3f6fc; font-size: 14px; }
+QLabel#heading { font-size: 23px; font-weight: bold; }
+QLineEdit, QTextEdit, QListWidget, QComboBox, QSpinBox {
+ background: #151e2b; border: 1px solid #35465f; border-radius: 5px;
+ padding: 6px; selection-background-color: #246ac7; }
+QTextEdit { padding: 12px; }
+QPushButton { background: #1b2b40; border: 1px solid #365372;
+ border-radius: 5px; padding: 8px 12px; }
+QPushButton#primary { background: #2268cb; border-color: #5498f3; font-weight: bold; }
+QPushButton:hover { background: #285384; }
+QPushButton:disabled { color: #8290a4; background: #17202d; }
+QPushButton:focus, QComboBox:focus, QTextEdit:focus, QLineEdit:focus { border: 2px solid #7db4ff; }
+QTabBar::tab { background: #141e2c; padding: 10px 12px; }
+QTabBar::tab:selected { background: #244b7b; color: white; }
+QTabWidget::pane { border: 1px solid #26384f; }
+QSplitter::handle { background: #2b405b; width: 5px; }
+QStatusBar { color: #adbed5; }
+"""
+
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    app.setStyleSheet("""
-        QWidget { background: #171b22; color: #f0eadf; font-size: 15px; }
-        QLineEdit, QTextEdit, QListWidget, QComboBox, QSpinBox {
-            background: #242c35; color: #fff5e5; border: 1px solid #5b6875;
-            border-radius: 5px; padding: 7px; selection-background-color: #a26b38;
-        }
-        QPushButton { background: #a86d36; color: #151515; font-weight: bold;
-                      border-radius: 5px; padding: 10px; }
-        QPushButton:hover { background: #cf9756; }
-        QTabBar::tab { background: #303843; padding: 12px 18px; margin-right: 4px; }
-        QTabBar::tab:selected { background: #a86d36; color: #111; }
-    """)
+    app.setStyleSheet(STYLE)
     window = MainWindow()
     if "--smoke-test" in sys.argv:
         window.close()

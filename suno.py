@@ -90,17 +90,18 @@ def song_prompt(style: str, artist: dict | None, idea: str, variation: dict | No
                      "[Chorus] or [Refrain] when the hook suits it, [Instrumental Break] for call-and-response, "
                      "and a purposeful [Outro]. Choose AAB, 12-bar, 8-bar, verse/refrain, or a narrative variation as fitting, "
                      "not the same repeated 12-bar form for every track.")
-    return f"""Write a COMPLETELY ORIGINAL song for Suno Custom Mode. Genre: {canonical_genre(style)}.
+    return f"""Write a COMPLETELY ORIGINAL song. Genre: {canonical_genre(style)}.
 Musical direction and varied creative constraints:
-{variation_prompt(plan)}
+{variation_prompt(plan, idea)}
 Established artist (fictional): {info}
 User's creative brief (override optional motifs): {idea or 'Develop a believable, specific story.'}
 Return ONLY one valid JSON object with four STRING fields, all nonempty: "title", "lyrics", "style", "exclude_styles". No code fences.
+Keep software names and formatting instructions out of the title and sung words unless explicitly requested as song content.
 LYRICS must contain sung words and concise square-bracketed section/instrument/vocal directions, such as [Intro - muted guitar], [Verse 1 - sung low], [Instrumental Break - bass solo], [Outro - cut to silence]. Unbracketed text WILL be sung, so never put non-song instructions in it.
 STRUCTURE: {structure}
 STYLE OF MUSIC field must be a concrete, distinctive genre-correct production brief: instruments, rough BPM {plan['bpm']}, groove, timbre, vocal performance, arrangement and recording texture. Avoid reusing the same phrasing across songs; build the sound around the selected hook device and form.
 EXCLUDE_STYLES field must be comma-separated and describe unwanted audible features appropriate to the selected genre, not a list of lyrics topics: {genre.exclusions}.
-NO performer-name imitation, filler, stock choruses, obligatory whisky/train/crossroads tropes, unrelated subgenres, or game lore. Deliver an original title, hook, opening couplet and distinct final line; do not merely reskin the previous chorus. Favor an emotional progression and fresh images over overblown adjective lists."""
+NO performer-name imitation, filler, stock choruses, obligatory whisky/train/crossroads tropes, unrelated subgenres, or game lore. Favor an emotional progression and fresh images over overblown adjective lists."""
 
 
 def _drop_fences(value: str) -> str:
@@ -129,7 +130,9 @@ def parse_suno(raw: str, tradition: str = "Chicago Electric") -> SunoPackage:
     if not isinstance(decoded, dict):
         decoded = {}
     title = str(decoded.get('title') or 'Untitled Track').strip()[:140]
-    lyrics = str(decoded.get('lyrics') or body).strip()
+    if decoded and ('lyrics' not in decoded or not isinstance(decoded['lyrics'],str) or not decoded['lyrics'].strip()):
+        raise ValueError('Song response has no nonempty lyrics string; raw response retained for review')
+    lyrics = decoded['lyrics'].strip() if decoded else body.strip()
     style = str(decoded.get('style') or default['style']).strip()
     excludes = decoded.get('exclude_styles') or decoded.get('exclude') or default['exclude']
     if isinstance(excludes, list):

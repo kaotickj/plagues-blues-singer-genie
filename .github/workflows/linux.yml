@@ -32,14 +32,14 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
       - name: Build Linux executable
-        run: python -m PyInstaller --clean --noconfirm --windowed --name PlaguesMusicStudio --onedir main.py
+        run: python -m PyInstaller --clean --noconfirm --windowed --name PlaguesMusicStudio --onedir --add-data "minimax_worker.py:." --add-data "minimax_warm_worker.py:." --add-data "minimax_session.py:." main.py
       - name: Headless application smoke test
         env:
           QT_QPA_PLATFORM: offscreen
         run: ./dist/PlaguesMusicStudio/PlaguesMusicStudio --smoke-test
       - name: Build Debian installer
         env:
-          APP_VERSION: '0.3.2'
+          APP_VERSION: '0.3.8'
         run: bash installer/build-linux-deb.sh
       - name: Inspect installer contents
         run: |

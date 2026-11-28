@@ -35,3 +35,19 @@ Cancel stops and reaps only the render's process group. Raw WAV/request/timing/l
 The installed desktop's actual launcher and Generate button produced a 29.989-second MiniMax WAV and a 29.448-second ACE MP3 in isolated offscreen profiles. Both preserved existing output files and exact input text. No playback was performed. The source branch ports only that audio route and its required safety helpers onto the repository base; unrelated uncommitted desktop work is excluded.
 
 Run `python -m unittest discover -s tests -v` locally. The regression suite covers exact text routing, missing-profile errors, child cancellation, failure cleanup, and real FFmpeg atomic filename collisions. Its fixtures contain no user settings, generated songs or weights. GitHub installer workflows are intentionally not invoked for this source-only update.
+
+
+## Experimental stingers and warm sessions
+
+Short Metal Stinger requests instrumental generation with
+approximate targets of 5, 10, 20 or 30 seconds and a maximum
+export length of 30 seconds. Overlength raw recordings are
+retained rather than cut mid-riff.
+
+Keep MiniMax loaded optionally reuses the owned Linux
+worker. Unload MiniMax stops that worker and releases its
+resources. The offline tests exercise worker reuse,
+cancellation, timeout and completion validation.
+
+These tests do not establish musical quality, absence of
+vocals, successful GPU residency or musical endings.
