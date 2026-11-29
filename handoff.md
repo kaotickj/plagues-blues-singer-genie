@@ -1,5 +1,10 @@
 # Development handoff
 
+## Runtime reporting reconciliation (2026-11-29)
+
+Documentation-only onboarding checkpoint. Academic policy integration `a20f970c8fa078c56664c10b46cafe4a20667f72`. Music Studio is a distinct research workstream; the local finalizer and scheduled recovery are qualified. All new authorized experiments require runtime reporting. No application code, GPU policy, deployment, release or scientific execution changed. Local onboarding and individual runner adoption remain pending verification. Historical application state follows.
+
+
 Music Studio 0.3.8 development source integration.
 
 The development branch includes the existing songwriting
