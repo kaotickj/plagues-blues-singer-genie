@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-07-ASR checkpoint
+
+Academic commit `71689c53ac569f836e05d682758db10dfe91d4ad`: 18/18 recognition runs report Vulkan0, six exact phrase recognitions, unanimous exact only B-41006. All three engines improve on seeds 41005/41006 and regress on 41004; pooled descriptive errors 62→43, deletions 32→17. Qwen alone recovers both phrases exactly for 41006; no independently established complete rendition or perceptual quality. Next MS-BARK-08-PREP: registered CPU-only verification of captured arrays, native history codebook mapping, exact round-trip and installed processor acceptance; no model weights/inference. Live history conditioning remains separate. No owner listening or production changes. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7318056706). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-07 phrase generation checkpoint
 
 Academic commit `b80c4bfe7b67cf50050b82f93024976b24ada043`: six independent short-phrase generations completed, all four token stages captured per condition, all finite native 24 kHz audio and no full-scale excursions. All six terminal EOS before 768-token cap; phrase A duration 5.88–14.96 s, phrase B 5.3467–7.9867 s; combined mean 18.2133 s versus historical full-line 14.8178 s. Duration is not lyric completeness or perceptual quality. Next MS-BARK-07-ASR: 18 audio-only recognition runs on six frozen new waveforms, using existing qualified three-engine Vulkan0 route and frozen transcripts before scoring; compare summed phrase S/D/I and concatenated-hypothesis edit distance separately with same-engine, same-seed historical full-line 13-word reference. No regeneration, owner listening, history conditioning, or production change. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7317910249). Central/private continuity and coordinator application accounting pending verification.
