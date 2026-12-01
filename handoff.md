@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-10-PREP stage-routing checkpoint
+
+Academic commit `199689aff91049fe67b8e2c0cfbab43086bea4d3`: 72/72 simulated stage calls, 4/4 negative controls, exact source hashes, direct top-level stage history forwarding with no additional loaded uses. Qualified helper SHA256 `7b7cba0aea4a5379ef2580d71892a313796ea2f6d996095f4275e8b86b2ee48e`. Next MS-BARK-10-EQUIV: one guarded FP32 independent B-41004 generation through the same helper with all history stages disabled; verify all four token hashes, native waveform, stage audit and restoration against frozen MS-BARK-07. Negative equivalence blocks ablation; positive equivalence limited to tested condition. Subsequent six matched selective generations, independent ASR/acoustic scoring, no owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7321810485). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-09 matched acoustic checkpoint
 
 Academic commit `7bb0af5b2a5de9c993c62a8ede85b5e6cfb393b8`: six matched transitions, nine unchanged waveforms. Full history reduces spectral, chroma, absolute level and DC distances on all three seeds; sample jump and envelope-periodicity distance lower only 1/3 each. Only one complete matched pitch comparison, 383.6192→0.93524 cents. Existing B lexical errors 18→33/54. Acoustic descriptors are not perceptual quality, singer identity or beat phase evidence. Retain independent lexical control; next MS-BARK-10-PREP CPU-only exact installed interface and stage-routing qualification, no inference, then separately qualify live no-history equivalence before stage-selective ablation. No owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7321648767). Local private continuity and coordinator accounting pending verification.
