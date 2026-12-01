@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-06B-AUDIT checkpoint
+
+Academic commit `cfe4045e3cfabe5344c95575d27a8022efc83156`: 18/18 frozen transcripts and prior edit counts verified, 10/18 multiple optimal alignments, zero new inference. Certain intended-word matches default first/second phrase 48/63 and 9/54, candidate 24/63 and 0/54. No possible final-word match in either configuration. Two clips unanimously yield only the first seven words. These are intended-text recognition observations, not physical generator omissions. Next MS-BARK-06C: qualify process-local intermediate token capture against an uninstrumented matched-seed control, retain semantic raw output/EOS diagnostics and coarse/fine arrays privately; no installed package modification, no production adoption. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7316857997). Local private continuity and coordinator accounting remain pending verification.
+
 ### MS-BARK-06B recognition checkpoint
 
 Academic commit `ae286f916e7befa96a331d7f4388a7ec52f6c467`: 18/18 frozen audio-only recognition runs report Vulkan0; zero new generations. Intended-text WER default/candidate: Qwen 46.15%/79.49%, Cohere 61.54%/79.49%, Canary 51.28%/79.49%; no exact matches. Two noise-labeled candidates yield 100% and 92.31% WER across all three engines. Two clips have unanimous seven-word matches, six deletions each. Next registered CPU-only audit of frozen transcripts, including optimal alignment occurrence ambiguity, without rerunning inference; then qualify known-text controls and intermediate Bark token capture. No production change, no generalized recognition accuracy or musical-quality claim. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7306820271). Private continuity and coordinator accounting remain pending verification.
