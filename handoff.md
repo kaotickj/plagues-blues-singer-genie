@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-10 selective acoustic ablation checkpoint
+
+Academic commit `8f7f8ffc3735508589d5576f01f57a8511681e00`: six generated, all 12 semantic hash comparisons exact, fine-only coarse hashes exact 3/3, coarse+fine coarse hashes changed 3/3; all fine and waveform hashes changed, all sample counts preserved, zero nonfinite. Coarse-fine 41005 has seven native full-scale excursions (peak 1.07163). Next MS-BARK-10-ASR: 18 new guarded audio-only recognition runs, reuse 27 frozen historical transcripts, same PCM16 conversion with explicit conversion diagnostics, separate lexical and acoustic scoring. No new generation, owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7323015549). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-10-EQUIV exact live equivalence checkpoint
 
 Academic commit `00329c528e48f90422878f906cbfab6ba8a144fd`: one guarded independent B-41004 generation through qualified router, all four native token hashes/shapes/dtypes and native WAV hash exactly equal historical control; all three stages history absent; stage methods and GenerationMixin restored, history tensors unchanged. Equivalence is scoped to tested seed/prompt/runtime. Next MS-BARK-10: six matched fine-only and coarse+fine generations across seeds 41004–41006, verify raw semantic/semantic hashes versus independent controls, coarse hash additionally for fine-only; preserve negative stage-isolation evidence without retries. Separate frozen ASR and acoustic scoring. No new model downloads, owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7322018188). Local private continuity and coordinator accounting pending verification.
