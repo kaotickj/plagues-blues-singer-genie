@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-08 live conditioning checkpoint
+
+Academic commit `ae4fb7b17765ab505281b55a664f95cd5ed9bf10`: three matched history-conditioned B generations completed, nine stage-entry checks exact, all four token stages captured, finite native waveforms and no full-scale excursions. Independent→conditioned durations by seed 41004/41005/41006: 5.3467→14.9867, 7.9867→6.0000, 7.4933→5.7867 s. All terminal EOS below cap; all RMS amplitudes decreased. No claim of lyrical or musical improvement. Next MS-BARK-08-ASR: nine audio-only Vulkan0 recognition runs on frozen conditioned B waveforms, compare against existing independent B and unchanged A counts, report exact matches and exploratory phrase-A lexical carryover. No new generation, owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7318623097). Effective internal history consumption and conditioned instrumentation equivalence remain unqualified. Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-08-PREP checkpoint
 
 Academic commit `1a3c73fa74bfbcde2cc9ebddacde9b62bef9f999`: six captured histories structurally qualified, terminal EOS removed, offset-interleaved coarse conversion and fine-prefix equality exact, lossless NPZ and exact installed processor conversion. Maximum absolute rate residual 0.947896 codec frames. No weights loaded, no GPU or inference. Next MS-BARK-08: three history-conditioned B generations using matched A history, identical B prompt/seed/temperatures, all three seeds retained including failure seed 41004; verify actual stage history delivery, preserve native output and intermediate tokens. Effective consumption is governed by installed source/window rules, not whole supplied history by assumption. Independently score lexical and continuity evidence, no production adoption or owner listening. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7318198933). Local private continuity and coordinator accounting pending verification.
