@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-09-PREP acoustic diagnostics checkpoint
+
+Academic commit `20c8eece841e1b8ed17277fdbbd18bd0d2ec050f`: 19/19 synthetic qualification checks passed and all nine source recordings verified unchanged. All 18 head/tail windows support spectral, chroma and envelope-periodicity descriptors; 15/18 meet the periodic pitch coverage gate, only seed 41006 has complete matched pitch-distance evidence. No inference or perceptual qualification. Next MS-BARK-09: compare six transitions using identical qualified functions, 3-second windows, signed deltas and explicit missingness, report metrics separately without composite quality scores. No new generation, owner listening, or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7321513295). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-08-ASR negative lexical checkpoint
 
 Academic commit `9731c7aa36f1201d6015899401b81122398c9459`: nine conditioned recognition runs Vulkan0, 18 historical transcripts verified and error counts reproduced, no new generations. Independent→conditioned B pooled errors 18→33/54; 0/9 improved, 3/9 tied, 6/9 regressed, insertions 1→6; no detected A-specific lexical carryover in either group. Whole-line errors with unchanged A 43→58/117, historical full-line 62/117. Retain independent segmentation as provisional lexical control; do not promote tested full-history conditioning. Next CPU-only registered qualification of musical-boundary diagnostics with deterministic positive/negative controls before matched continuity comparison; no singer-identity, perceptual quality or production claim. No new generation or owner listening. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7318738341). Local private continuity and coordinator accounting pending verification.
