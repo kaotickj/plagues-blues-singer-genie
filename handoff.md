@@ -1,5 +1,15 @@
 # Development handoff
 
+## MS-PUBLIC-02 research checkpoint (2026-12-01)
+
+Owner-directed [academic issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41). Standalone Bark Large (suno/bark revision 70a8a7d34168586dc5d028fa9666aceade177992) generated native 24 kHz mono audio on the qualified local ROCm path. No Bark production integration. Retain ACE-Step default and MiniMax experimental status.
+
+Immutable academic integration commits: MS-BARK-01 r1 failed pre-inference `c5fefb8ae28dfba4e3269766a20a306c839f8324`, r2 executed `a991ce82bbfe9a307f3ebf4128a5aa4b71bdbb55`; MS-BARK-02 `093b888a8b4b881ccfb15c24269753db247be111`; MS-BARK-03 `310b4dd0044dcb93f60aaca9455d31bab721f855`; MS-BARK-04 `06e126fcca7ac9977ddc622e3a5fe359c26a4be0`; MS-BARK-05 `d76fac5455f38c5bfa638e1cf337d424eb31fd72`; MS-BARK-05-LISTEN r1 terminal failure `ae03b3a5a85347cbcb94881848f599bcd512149d`, r2 executed `0973eb2b7761fc5c6337b22256acf17a4d3b484b`; MS-BARK-06A `dcfbaf873eb11095f160168fda6cc34cbe5f927d`. Historical A sample identity remains ambiguous; preserve both.
+
+Single-seed semantic temperature 0.40 preference failed replication: control 0.70 yielded 3/3 sung, candidate 0/3; neither accepted in any of three concealed-label pairs, 0/6 production-ready. Restore 0.70/0.70/0.50 research control. Acoustic diagnostics on the same six recordings showed strong harmonicity and pitch coverage in one noise-labeled output, and lower harmonicity and coverage in the other; do not treat these proxies as quality classifiers. No new generation for diagnostics. Owner requests automated evaluation rather than repeated personal listening. Next: MS-BARK-06B audio-only recognition with intended lyrics withheld until outputs frozen; qualify existing Handy engines and independent reviewers. Later, qualify history-token adapter: installed Bark API accepts history at three stages but top-level generate returns audio, not intermediate token histories. No bundled history presets found. No application source/runtime/GPU-policy or release change. No generalization from six exposed recordings.
+
+Application handoff updated on active development branch only; local private handoff, central master, full dossier and coordinator application accounting must be reconciled independently. Preserve all original receipts, never rerun to repair reporting. AI assistance: ChatGPT.
+
 ## Runtime reporting reconciliation (2026-11-29)
 
 Documentation-only onboarding checkpoint. Academic policy integration `a20f970c8fa078c56664c10b46cafe4a20667f72`. Music Studio is a distinct research workstream; the local finalizer and scheduled recovery are qualified. All new authorized experiments require runtime reporting. No application code, GPU policy, deployment, release or scientific execution changed. Local onboarding and individual runner adoption remain pending verification. Historical application state follows.
