@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-10-ASR selective lexical checkpoint
+
+Academic commit `0b0de9a2fd4abdcefe4b66433148dbe9b57cea58`: 18 new Vulkan0 recognitions, 27 frozen historical transcripts verified, six original WAVs unchanged. B errors independent/fine-only/coarse+fine/full-history 18/21/34/33 of 54 correlated word assessments; fine-only retains unanimous exact B-41006 and improves or ties full history in all nine comparisons, but remains three errors behind independent. Coarse-fine 41005 native seven full-scale excursions, PCM16 six limit samples; causal contribution unestablished. Next MS-BARK-10-ACOUSTIC: six CPU-only matched transitions using exact qualified functions, reuse verified independent/full-history measurements, no composite score or new inference. Owner requests optional informal playback of subsequent generation outputs; offer local playback without requiring listening tests or altering scientific scoring. No production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7323186022). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-10 selective acoustic ablation checkpoint
 
 Academic commit `8f7f8ffc3735508589d5576f01f57a8511681e00`: six generated, all 12 semantic hash comparisons exact, fine-only coarse hashes exact 3/3, coarse+fine coarse hashes changed 3/3; all fine and waveform hashes changed, all sample counts preserved, zero nonfinite. Coarse-fine 41005 has seven native full-scale excursions (peak 1.07163). Next MS-BARK-10-ASR: 18 new guarded audio-only recognition runs, reuse 27 frozen historical transcripts, same PCM16 conversion with explicit conversion diagnostics, separate lexical and acoustic scoring. No new generation, owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7323015549). Local private continuity and coordinator accounting pending verification.
