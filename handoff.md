@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-06C instrumentation checkpoint
+
+Academic commit `adce6b2a4660991ab4ac3bdca27d672431cc6506`: matched instrumented and uninstrumented seed-41004 native audio exactly equals historical baseline, zero sample difference, four token stages captured. Returned semantic sequence 749 tokens including EOS at 748, configured cap 768; coarse 2248 tokens, fine eight codebooks by 1124 frames, 14.9867 s native output. Explicit EOS below cap does not establish why generation terminated or prove physical lyric omissions. Adapter qualified for tested condition only. Next MS-BARK-07: independent short phrases with unchanged temperatures and matched seeds 41004–41006, historical full-line controls, condition-isolated private token files, then separately registered audio-only recognition and occurrence-level evaluation; history conditioning remains a separate future factor. No new owner listening, no production change. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7317205011). Central/private continuity and coordinator application accounting pending verification.
+
 ### MS-BARK-06B-AUDIT checkpoint
 
 Academic commit `cfe4045e3cfabe5344c95575d27a8022efc83156`: 18/18 frozen transcripts and prior edit counts verified, 10/18 multiple optimal alignments, zero new inference. Certain intended-word matches default first/second phrase 48/63 and 9/54, candidate 24/63 and 0/54. No possible final-word match in either configuration. Two clips unanimously yield only the first seven words. These are intended-text recognition observations, not physical generator omissions. Next MS-BARK-06C: qualify process-local intermediate token capture against an uninstrumented matched-seed control, retain semantic raw output/EOS diagnostics and coarse/fine arrays privately; no installed package modification, no production adoption. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7316857997). Local private continuity and coordinator accounting remain pending verification.
