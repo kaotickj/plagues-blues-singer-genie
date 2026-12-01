@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-10-EQUIV exact live equivalence checkpoint
+
+Academic commit `00329c528e48f90422878f906cbfab6ba8a144fd`: one guarded independent B-41004 generation through qualified router, all four native token hashes/shapes/dtypes and native WAV hash exactly equal historical control; all three stages history absent; stage methods and GenerationMixin restored, history tensors unchanged. Equivalence is scoped to tested seed/prompt/runtime. Next MS-BARK-10: six matched fine-only and coarse+fine generations across seeds 41004–41006, verify raw semantic/semantic hashes versus independent controls, coarse hash additionally for fine-only; preserve negative stage-isolation evidence without retries. Separate frozen ASR and acoustic scoring. No new model downloads, owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7322018188). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-10-PREP stage-routing checkpoint
 
 Academic commit `199689aff91049fe67b8e2c0cfbab43086bea4d3`: 72/72 simulated stage calls, 4/4 negative controls, exact source hashes, direct top-level stage history forwarding with no additional loaded uses. Qualified helper SHA256 `7b7cba0aea4a5379ef2580d71892a313796ea2f6d996095f4275e8b86b2ee48e`. Next MS-BARK-10-EQUIV: one guarded FP32 independent B-41004 generation through the same helper with all history stages disabled; verify all four token hashes, native waveform, stage audit and restoration against frozen MS-BARK-07. Negative equivalence blocks ablation; positive equivalence limited to tested condition. Subsequent six matched selective generations, independent ASR/acoustic scoring, no owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7321810485). Local private continuity and coordinator accounting pending verification.
