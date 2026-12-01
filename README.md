@@ -2,6 +2,12 @@
 
 **Plague's Music Studio** is a local-first, Python/PyQt6 application for composing, curating and producing **original blues and metal**. Version **0.3.2** adds genre-specific writing directions and generation-history controls. No cloud AI API subscription is required.
 
+## Video demonstration
+
+[![Watch the Music Studio demonstration on YouTube](https://img.youtube.com/vi/gLOMB5sPNbQ/hqdefault.jpg)](https://www.youtube.com/watch?v=gLOMB5sPNbQ)
+
+[Watch the demonstration on YouTube](https://www.youtube.com/watch?v=gLOMB5sPNbQ).
+
 ## Genre presets
 
 The **Genre / Style** selector includes:
