@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-06B recognition checkpoint
+
+Academic commit `ae286f916e7befa96a331d7f4388a7ec52f6c467`: 18/18 frozen audio-only recognition runs report Vulkan0; zero new generations. Intended-text WER default/candidate: Qwen 46.15%/79.49%, Cohere 61.54%/79.49%, Canary 51.28%/79.49%; no exact matches. Two noise-labeled candidates yield 100% and 92.31% WER across all three engines. Two clips have unanimous seven-word matches, six deletions each. Next registered CPU-only audit of frozen transcripts, including optimal alignment occurrence ambiguity, without rerunning inference; then qualify known-text controls and intermediate Bark token capture. No production change, no generalized recognition accuracy or musical-quality claim. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7306820271). Private continuity and coordinator accounting remain pending verification.
+
 Owner-directed [academic issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41). Standalone Bark Large (suno/bark revision 70a8a7d34168586dc5d028fa9666aceade177992) generated native 24 kHz mono audio on the qualified local ROCm path. No Bark production integration. Retain ACE-Step default and MiniMax experimental status.
 
 Immutable academic integration commits: MS-BARK-01 r1 failed pre-inference `c5fefb8ae28dfba4e3269766a20a306c839f8324`, r2 executed `a991ce82bbfe9a307f3ebf4128a5aa4b71bdbb55`; MS-BARK-02 `093b888a8b4b881ccfb15c24269753db247be111`; MS-BARK-03 `310b4dd0044dcb93f60aaca9455d31bab721f855`; MS-BARK-04 `06e126fcca7ac9977ddc622e3a5fe359c26a4be0`; MS-BARK-05 `d76fac5455f38c5bfa638e1cf337d424eb31fd72`; MS-BARK-05-LISTEN r1 terminal failure `ae03b3a5a85347cbcb94881848f599bcd512149d`, r2 executed `0973eb2b7761fc5c6337b22256acf17a4d3b484b`; MS-BARK-06A `dcfbaf873eb11095f160168fda6cc34cbe5f927d`. Historical A sample identity remains ambiguous; preserve both.
