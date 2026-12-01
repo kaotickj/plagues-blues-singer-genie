@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-08-PREP checkpoint
+
+Academic commit `1a3c73fa74bfbcde2cc9ebddacde9b62bef9f999`: six captured histories structurally qualified, terminal EOS removed, offset-interleaved coarse conversion and fine-prefix equality exact, lossless NPZ and exact installed processor conversion. Maximum absolute rate residual 0.947896 codec frames. No weights loaded, no GPU or inference. Next MS-BARK-08: three history-conditioned B generations using matched A history, identical B prompt/seed/temperatures, all three seeds retained including failure seed 41004; verify actual stage history delivery, preserve native output and intermediate tokens. Effective consumption is governed by installed source/window rules, not whole supplied history by assumption. Independently score lexical and continuity evidence, no production adoption or owner listening. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7318198933). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-07-ASR checkpoint
 
 Academic commit `71689c53ac569f836e05d682758db10dfe91d4ad`: 18/18 recognition runs report Vulkan0, six exact phrase recognitions, unanimous exact only B-41006. All three engines improve on seeds 41005/41006 and regress on 41004; pooled descriptive errors 62→43, deletions 32→17. Qwen alone recovers both phrases exactly for 41006; no independently established complete rendition or perceptual quality. Next MS-BARK-08-PREP: registered CPU-only verification of captured arrays, native history codebook mapping, exact round-trip and installed processor acceptance; no model weights/inference. Live history conditioning remains separate. No owner listening or production changes. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7318056706). Local private continuity and coordinator accounting pending verification.
