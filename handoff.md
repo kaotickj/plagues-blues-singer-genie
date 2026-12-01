@@ -2,6 +2,10 @@
 
 ## MS-PUBLIC-02 research checkpoint (2026-12-01)
 
+### MS-BARK-09 matched acoustic checkpoint
+
+Academic commit `7bb0af5b2a5de9c993c62a8ede85b5e6cfb393b8`: six matched transitions, nine unchanged waveforms. Full history reduces spectral, chroma, absolute level and DC distances on all three seeds; sample jump and envelope-periodicity distance lower only 1/3 each. Only one complete matched pitch comparison, 383.6192→0.93524 cents. Existing B lexical errors 18→33/54. Acoustic descriptors are not perceptual quality, singer identity or beat phase evidence. Retain independent lexical control; next MS-BARK-10-PREP CPU-only exact installed interface and stage-routing qualification, no inference, then separately qualify live no-history equivalence before stage-selective ablation. No owner listening or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7321648767). Local private continuity and coordinator accounting pending verification.
+
 ### MS-BARK-09-PREP acoustic diagnostics checkpoint
 
 Academic commit `20c8eece841e1b8ed17277fdbbd18bd0d2ec050f`: 19/19 synthetic qualification checks passed and all nine source recordings verified unchanged. All 18 head/tail windows support spectral, chroma and envelope-periodicity descriptors; 15/18 meet the periodic pitch coverage gate, only seed 41006 has complete matched pitch-distance evidence. No inference or perceptual qualification. Next MS-BARK-09: compare six transitions using identical qualified functions, 3-second windows, signed deltas and explicit missingness, report metrics separately without composite quality scores. No new generation, owner listening, or production integration. [Issue #41](https://github.com/kaotickj/applied-computational-audio-research/issues/41#issuecomment-7321513295). Local private continuity and coordinator accounting pending verification.
